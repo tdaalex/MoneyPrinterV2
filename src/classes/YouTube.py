@@ -3,8 +3,7 @@ import base64
 import json
 import time
 import os
-import requests
-import assemblyai as aai
+# assemblyai is imported lazily in generate_subtitles_assemblyai
 
 from utils import *
 from cache import *
@@ -228,7 +227,11 @@ class YouTube:
         Returns:
             image_prompts (List[str]): Generated List of image prompts.
         """
-        n_prompts = len(self.script) / 3
+        cfg_count = get_image_count()
+        if cfg_count and int(cfg_count) > 0:
+            n_prompts = int(cfg_count)
+        else:
+            n_prompts = max(1, int(len(self.script) / 3))
 
         prompt = f"""
         Generate {n_prompts} Image Prompts for AI Image Generation,
@@ -327,6 +330,12 @@ class YouTube:
             path (str): The path to the generated image.
         """
         print(f"Generating Image using Nano Banana 2 API: {prompt}")
+
+        # import requests lazily so module import doesn't require requests
+        try:
+            import requests
+        except Exception:
+            requests = None
 
         api_key = get_nanobanana2_api_key()
         if not api_key:
@@ -454,13 +463,19 @@ class YouTube:
         provider = str(get_stt_provider() or "local_whisper").lower()
 
         if provider == "local_whisper":
-            return self.generate_subtitles_local_whisper(audio_path)
+            path = self.generate_subtitles_local_whisper(audio_path)
+            self.subtitles_path = path
+            return path
 
         if provider == "third_party_assemblyai":
-            return self.generate_subtitles_assemblyai(audio_path)
+            path = self.generate_subtitles_assemblyai(audio_path)
+            self.subtitles_path = path
+            return path
 
         warning(f"Unknown stt_provider '{provider}'. Falling back to local_whisper.")
-        return self.generate_subtitles_local_whisper(audio_path)
+        path = self.generate_subtitles_local_whisper(audio_path)
+        self.subtitles_path = path
+        return path
 
     def generate_subtitles_assemblyai(self, audio_path: str) -> str:
         """
@@ -472,6 +487,11 @@ class YouTube:
         Returns:
             path (str): Path to SRT file
         """
+        try:
+            import assemblyai as aai
+        except Exception:
+            raise RuntimeError("AssemblyAI requested but 'assemblyai' package is not installed")
+
         aai.settings.api_key = get_assemblyai_api_key()
         config = aai.TranscriptionConfig()
         transcriber = aai.Transcriber(config=config)
@@ -876,3 +896,39 @@ class YouTube:
                     videos = account["videos"]
 
         return videos
+
+    def cleanup_generated_files(self) -> None:
+        """
+        Removes generated images, TTS audio, subtitles and video files for this
+        YouTube instance. Safe to call even if files do not exist.
+        """
+        try:
+            # Remove images
+            for img in getattr(self, "images", []):
+                try:
+                    if os.path.exists(img):
+                        os.remove(img)
+                        if get_verbose():
+                            info(f" => Removed image: {img}")
+                except Exception:
+                    pass
+
+            # Remove tts audio
+            for attr in ("tts_path", "video_path", "subtitles_path"):
+                path = getattr(self, attr, None)
+                if path:
+                    try:
+                        if os.path.exists(path):
+                            os.remove(path)
+                            if get_verbose():
+                                info(f" => Removed {attr}: {path}")
+                    except Exception:
+                        pass
+
+            # Reset state
+            self.images = []
+            self.tts_path = None
+            self.video_path = None
+            self.subtitles_path = None
+        except Exception as e:
+            warning(f"Failed to cleanup generated files: {e}")

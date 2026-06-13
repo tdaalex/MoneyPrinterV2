@@ -1,7 +1,9 @@
 import os
 import random
 import zipfile
-import requests
+import wave
+import struct
+import uuid
 import platform
 
 from status import *
@@ -70,6 +72,12 @@ def fetch_songs() -> None:
         None
     """
     try:
+        # import requests lazily so importing this module doesn't require requests
+        try:
+            import requests
+        except Exception:
+            requests = None
+
         info(f" => Fetching songs...")
 
         files_dir = os.path.join(ROOT_DIR, "Songs")
@@ -150,7 +158,30 @@ def choose_random_song() -> str:
             and name.lower().endswith((".mp3", ".wav", ".m4a", ".aac", ".ogg"))
         ]
         if len(songs) == 0:
-            raise RuntimeError("No audio files found in Songs directory")
+            # Fallback: generate a short silent WAV in .mp so processing can continue
+            mp_dir = os.path.join(ROOT_DIR, ".mp")
+            if not os.path.exists(mp_dir):
+                os.makedirs(mp_dir, exist_ok=True)
+            silent_name = f"silent-{uuid.uuid4().hex[:8]}.wav"
+            silent_path = os.path.join(mp_dir, silent_name)
+
+            try:
+                # 1 second of silence, 44.1kHz, 16-bit mono
+                duration_s = 1
+                framerate = 44100
+                nframes = int(duration_s * framerate)
+                with wave.open(silent_path, "w") as wf:
+                    wf.setnchannels(1)
+                    wf.setsampwidth(2)
+                    wf.setframerate(framerate)
+                    silent_frame = struct.pack('<h', 0)
+                    wf.writeframes(silent_frame * nframes)
+
+                success(f" => No songs found; generated silent fallback: {silent_name}")
+                return silent_path
+            except Exception as err:
+                raise RuntimeError(f"No audio files found in Songs directory and failed to create silent fallback: {err}")
+
         song = random.choice(songs)
         success(f" => Chose song: {song}")
         return os.path.join(ROOT_DIR, "Songs", song)

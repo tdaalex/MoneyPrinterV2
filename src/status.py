@@ -1,4 +1,8 @@
-from termcolor import colored
+try:
+    from termcolor import colored
+except Exception:
+    def colored(text, _color=None):
+        return text
 
 def error(message: str, show_emoji: bool = True) -> None:
     """

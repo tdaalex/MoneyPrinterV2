@@ -91,6 +91,8 @@ def main():
                     )
                 else:
                     warning("YouTube upload failed. Skipping Post Bridge cross-post.")
+                    # Cleanup generated files since upload failed in cron
+                    youtube.cleanup_generated_files()
                 break
     else:
         error("Invalid Purpose, exiting...")

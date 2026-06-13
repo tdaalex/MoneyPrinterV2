@@ -18,6 +18,18 @@ from classes.AFM import AffiliateMarketing
 from llm_provider import list_models, select_model, get_active_model
 from post_bridge_integration import maybe_crosspost_youtube_short
 
+# Pillow compatibility shim: some Pillow versions removed the Image.ANTIALIAS
+# alias. MoviePy expects Image.ANTIALIAS. Ensure the attribute exists.
+try:
+    from PIL import Image as _PILImage
+    if not hasattr(_PILImage, "ANTIALIAS"):
+        try:
+            _PILImage.ANTIALIAS = _PILImage.Resampling.LANCZOS
+        except Exception:
+            _PILImage.ANTIALIAS = getattr(_PILImage, "LANCZOS", None)
+except Exception:
+    pass
+
 def main():
     """Main entry point for the application, providing a menu-driven interface
     to manage YouTube, Twitter bots, Affiliate Marketing, and Outreach tasks.
@@ -173,6 +185,11 @@ def main():
                                 )
                             else:
                                 warning("YouTube upload failed. Skipping Post Bridge cross-post.")
+                                # Cleanup generated files since upload failed
+                                youtube.cleanup_generated_files()
+                        else:
+                            # User chose not to upload; remove generated artifacts
+                            youtube.cleanup_generated_files()
                     elif user_input == 2:
                         videos = youtube.get_videos()
 

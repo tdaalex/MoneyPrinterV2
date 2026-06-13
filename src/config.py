@@ -1,9 +1,21 @@
 import os
 import sys
 import json
-import srt_equalizer
+try:
+    import srt_equalizer
+except Exception:
+    class _DummySrtEqualizer:
+        @staticmethod
+        def equalize_srt_file(src, dst, max_chars):
+            return
 
-from termcolor import colored
+    srt_equalizer = _DummySrtEqualizer()
+
+try:
+    from termcolor import colored
+except Exception:
+    def colored(text, _color=None):
+        return text
 
 ROOT_DIR = os.path.dirname(sys.path[0])
 
@@ -142,6 +154,20 @@ def get_nanobanana2_aspect_ratio() -> str:
     """
     with open(os.path.join(ROOT_DIR, "config.json"), "r") as file:
         return json.load(file).get("nanobanana2_aspect_ratio", "9:16")
+
+def get_image_count() -> int:
+    """
+    Gets the number of images to generate for a video.
+
+    Returns:
+        count (int): Number of images to generate. Defaults to 0 (auto).
+    """
+    with open(os.path.join(ROOT_DIR, "config.json"), "r") as file:
+        try:
+            val = json.load(file).get("image_count", 0)
+            return int(val) if val is not None else 0
+        except Exception:
+            return 0
 
 def get_threads() -> int:
     """
